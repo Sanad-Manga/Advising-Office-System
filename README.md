@@ -15,7 +15,7 @@ reports/                  the PDF report (max 6 pages)
 ## Running
 ```
 pip install -r requirements.txt
-jupyter notebook notebooks/project2_pipeline.ipynb      # Run All (~6 min; the SVM grid dominates)
+jupyter notebook notebooks/project2_pipeline.ipynb      # Run All (~10 min on this machine; SVM grid + RF CV/permutation dominate)
 ```
 
 ## Team seed
