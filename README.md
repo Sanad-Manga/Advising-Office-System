@@ -15,7 +15,7 @@ reports/                  the PDF report (max 6 pages)
 ## Running
 ```
 pip install -r requirements.txt
-jupyter notebook notebooks/project2_pipeline.ipynb      # Run All (~6 min; the SVM grid dominates)
+jupyter notebook notebooks/project2_pipeline.ipynb      # Run All (~10 min on this machine; SVM grid + RF CV/permutation dominate)
 ```
 
 ## Team seed
@@ -26,7 +26,7 @@ Sorted IDs `16002932_16004208_16006616` → **seed = 42648** (the reference exam
 |---|---|---|
 | 1 Fisher LDA (from scratch) | `PHASE1`: preparation, clock column lists, Enrolled decision, `w_clock1`, threshold, cost-of-waiting table | done |
 | 2 SVM | `PHASE2`: kernel, C, γ, threshold, validation results to beat | done |
-| 3 Tree & Random Forest | rules, OOB/val results, verdicts, surviving columns | todo |
+| 3 Tree & Random Forest | `PHASE3`: small tree & advisor rules, RF OOB/val results, 25 column verdicts, `surviving_cols`, `prep_surviving`, `w_surviving` | done |
 | 4 AdaBoost (from scratch) | rounds, hardest students | todo |
 | 5 Perceptron & MLP | final model, `submission/sample_submission.csv` | todo |
 
