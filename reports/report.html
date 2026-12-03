@@ -1,0 +1,93 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>Early Warning - Project 2 Report</title><style>
+@page{size:A4;margin:16mm} body{font:10.2pt/1.38 "Segoe UI",Arial,sans-serif;color:#111;margin:0}
+h1{font-size:16pt;margin:0 0 2px} h2{font-size:12pt;margin:12px 0 4px;border-bottom:1px solid #999} h3{font-size:10.5pt;margin:8px 0 2px}
+p{margin:3px 0 5px} ul{margin:2px 0 6px;padding-left:18px} table{border-collapse:collapse;margin:4px 0 8px;font-size:9.2pt;width:100%}
+td,th{border:1px solid #bbb;padding:2px 5px;text-align:right} td:first-child,th:first-child{text-align:left}
+figure{margin:4px 0;text-align:center;break-inside:avoid} img{max-width:100%} figcaption{font-size:8.6pt;color:#444} table,h2,h3{break-inside:avoid;break-after:auto} h2,h3{break-after:avoid}
+</style></head><body>
+<h1>Early Warning: Who Will Drop Out, and When Can We Know?</h1>
+<p>Machine Learning, Winter 2026, Project 2. Team IDs 16002932, 16004208, 16006616; <b>seed 42648</b>. One seeded split of train.csv: 3,185 training and 797 validation students (260 dropouts). The office flags the top 160. All metrics below are on the validation set unless stated.</p>
+
+<h2>0. Data decisions</h2>
+<ul>
+<li><b>Category codes</b> (course, application mode, qualifications, occupations, nationality, marital status) have no numeric order, so they are one-hot encoded; codes held by fewer than 20 training students are merged. Application order is a real rank and stays numeric.</li>
+<li><b>Economy columns</b> take only 10 combinations: they identify the intake year, not the student. They are excluded. Adding them changed clock-0 AUC from 0.7646 to 0.7640.</li>
+<li><b>debtor and tuition_up_to_date</b> are excluded as recorded after enrollment. Among students who passed every course in both semesters, tuition_up_to_date = 0 still multiplies the dropout rate about 9 times (debtor about 4 times). Including them would raise clock-0 AUC from 0.765 to 0.825. scholarship_holder is kept (ratio 1.5, close to gender at 1.9).</li>
+<li><b>Semester grade 0</b> means no course passed, not a mark of zero. It is replaced by the training median grade and "courses passed" carries the information.</li>
+<li>All preparation is fitted on the training portion only.</li>
+</ul>
+
+<h2>1. Fisher's Linear Discriminant (from scratch)</h2>
+<p>With every one-hot level kept, the within-class scatter matrix has rank 206 of 223 (condition number about 10<sup>17</sup>). After merging rare codes it is still rank-deficient by 2, because international duplicates nationality and daytime_attendance follows from course. We add a ridge (&lambda; = 0.1 times the mean diagonal), chosen on validation among 0 to 1.</p>
+<p><b>Enrolled students</b> are trained as non-dropouts: this beat dropping them in all 12 settings (best AUC 0.8751 against 0.8670), and they are scored that way. <b>Threshold</b> 0.1828 maximises dropout F1 on training scores, since a missed dropout matters and the classes are unbalanced.</p>
+<table><tr><th>Clock</th><th>Accuracy</th><th>F1</th><th>ROC-AUC</th><th>Precision@20%</th><th>Recall@20%</th></tr>
+<tr><td>0 (enrollment)</td><td>0.710</td><td>0.611</td><td>0.765</td><td>0.663</td><td>0.408</td></tr>
+<tr><td>1 (after semester 1)</td><td>0.818</td><td>0.726</td><td>0.875</td><td>0.906</td><td>0.558</td></tr>
+<tr><td>2 (after semester 2)</td><td>0.856</td><td>0.768</td><td>0.903</td><td>0.944</td><td>0.581</td></tr></table>
+<p>The largest weights are courses passed (-0.85), enrolled (+0.28) and credited (+0.24).</p>
+
+<h2>2. Support Vector Machine</h2>
+<p>Linear and RBF kernels over a grid of C and &gamma; (about 100 settings), with and without balanced class weights; selected by validation ROC-AUC. Chosen: <b>RBF, C = 1, &gamma; &asymp; 0.0034, no class weights</b>, threshold -0.211 (max-F1 on training scores). Balanced weights lowered AUC (0.869 against 0.877), so the imbalance is handled by moving the threshold. Large &gamma; overfits (training AUC 1.00, validation 0.72).</p>
+<p>Result: AUC 0.877, Precision@20% 0.881, F1 0.719. The gain over Fisher is +0.002 AUC (bootstrap 95% interval -0.005 to +0.010), and Fisher finds 4 more dropouts among the 160. <b>A curved boundary is not worth it here.</b> 1,715 of 3,185 training students are support vectors: the groups overlap heavily.</p>
+
+<h2>3. Decision Tree and Random Forest</h2>
+<h3>Small tree</h3>
+<p>Depth 3, at least 30 students per leaf, balanced weights (+0.02 AUC over unweighted). AUC 0.823, Precision@20% 0.813, F1 0.684.</p>
+<table><tr><th>Semester-1 rule (plain words)</th><th>Val. dropout rate</th><th>Flagged</th><th>Can an advisor act?</th></tr>
+<tr><td>Enrolled in 3+, passed at most 2</td><td>86%</td><td>yes</td><td>Yes if still sitting exams; late if not</td></tr>
+<tr><td>Enrolled in 6+, passed 3 or 4</td><td>66%</td><td>yes</td><td>Yes: reduce or plan the load</td></tr>
+<tr><td>Enrolled in at most 2, passed at most 2</td><td>55%</td><td>yes</td><td>Mostly restates their status</td></tr>
+<tr><td>Passed 5+, grade &le; 12.52, some credited courses</td><td>26%</td><td>yes</td><td>Weak, soft flag only</td></tr>
+<tr><td>Passed 3 or 4 of at most 5</td><td>27%</td><td>no</td><td>-</td></tr>
+<tr><td>Passed 5+, grade &gt; 12.52, age 27+</td><td>26%</td><td>no</td><td>Age cannot be changed</td></tr>
+<tr><td>Passed 5+, grade &le; 12.52, none credited</td><td>14%</td><td>no</td><td>-</td></tr>
+<tr><td>Passed 5+, grade &gt; 12.52, age &le; 26</td><td>11%</td><td>no</td><td>-</td></tr></table>
+<h3>Forest</h3>
+<p>Settings chosen on out-of-bag (OOB) AUC: 500 trees (stable from 300), leaf size 5 (a small preference; the top 10 settings span 0.8733 to 0.8740), unlimited depth, 30% of features per split, balanced subsample weights. OOB AUC 0.874, validation 0.860 (Precision@20% 0.875). It adds +0.037 AUC and 10 more dropouts among the 160 over the tree, which justifies losing readability for ranking. It stays below Fisher and the SVM.</p>
+<h3>Column verdicts</h3>
+<p>Each of the 25 columns is shuffled on held-out folds (5 folds, 10 repeats). <b>Useful</b> if the mean AUC drop exceeds 0.0001, a lenient cut-off and not a significance test. Otherwise <b>redundant</b> if it duplicates another column or has association of at least 0.45 with a useful one, else <b>uninformative</b>.</p>
+<table><tr><th>Verdict</th><th>Columns (AUC drop)</th></tr>
+<tr><td>Useful (10)</td><td style="text-align:left">sem1_approved (0.235), age (0.011), sem1_grade (0.010), course (0.009), sem1_enrolled (0.009), scholarship (0.005), sem1_credited (0.003), gender (0.002), sem1_evaluations (0.002), sem1_without_evaluations (0.001)</td></tr>
+<tr><td>Redundant (5)</td><td style="text-align:left">international, daytime_attendance (exact duplicates); application_mode (0.74), marital_status (0.62), previous_qualification (0.49), each associated with age</td></tr>
+<tr><td>Uninformative (10)</td><td style="text-align:left">admission_grade, previous_qualification_grade, four parent columns, nationality, special_needs, application_order, displaced</td></tr></table>
+<p>Several useful columns have fold spreads as large as their mean (for example gender 0.0020 &plusmn; 0.0018), so they are weak. Keeping 10 columns (25 features) raised forest OOB AUC to 0.879 and validation to 0.863.</p>
+
+<h2>4. AdaBoost (from scratch)</h2>
+<p>Decision stumps on the surviving columns, sample weights kept for all rounds. We took the smallest number of rounds within 0.001 of the best validation AUC: <b>145</b>. AUC 0.860, Precision@20% 0.856, F1 0.703: level with the forest (0.863) and below Fisher (0.875).</p>
+<figure><img src="../figures/phase4_adaboost_rounds.png" style="width:88%"></figure>
+<p><b>Hardest students</b> (top 10% by final weight, 319 students): they hold 36.9% of the weight and all are misclassified (others: 8.2%). 71% are dropouts, 27% Enrolled, 2% Graduates. 57% are dropouts who passed 5 or more courses (8% of all students) and 28% are non-dropouts who passed fewer. Age, scholarship and gender mix are similar to the rest.</p>
+<p>We expected AdaBoost to beat the forest and equal Fisher; it did neither. We think raising the weights of students it could not predict made later rounds add little. A student with good results may still leave for reasons this data does not show, such as money or another ambition, so advisors should keep tracking students.</p>
+
+<h2>5. Perceptron, Neural Network and final model</h2>
+<p><b>Perceptron</b> from scratch, started from Phase 1's w (surviving entries) and threshold; step 0.01, 100 epochs. It never reached zero mistakes (622 to 1022 in the last 50 epochs). No epoch had fewer training mistakes than the start (556), so we kept the starting weights (AUC 0.867; last epoch 0.782, averaged 0.859). The updates did not improve on Fisher.</p>
+<p><b>Network:</b> MLPClassifier with partial_fit; five sizes and three penalties; stopped at lowest validation log-loss. Chosen: layers (16, 8), alpha 0.1, <b>epoch 107</b>. AUC 0.875, Precision@20% 0.881.</p>
+<table><tr><th>Clock-1 model</th><th>Accuracy</th><th>F1</th><th>ROC-AUC</th><th>Precision@20%</th><th>Recall@20%</th></tr>
+<tr><td><b>Fisher, all columns (final)</b></td><td>0.818</td><td>0.726</td><td>0.875</td><td>0.906</td><td>0.558</td></tr>
+<tr><td>RBF SVM</td><td>0.834</td><td>0.719</td><td>0.877</td><td>0.881</td><td>0.542</td></tr>
+<tr><td>Neural network</td><td>0.829</td><td>0.718</td><td>0.875</td><td>0.881</td><td>0.542</td></tr>
+<tr><td>Fisher, surviving columns</td><td>0.794</td><td>0.693</td><td>0.867</td><td>0.875</td><td>0.538</td></tr>
+<tr><td>Perceptron</td><td>0.802</td><td>0.702</td><td>0.867</td><td>0.875</td><td>0.538</td></tr>
+<tr><td>Forest, surviving columns</td><td>0.804</td><td>0.703</td><td>0.863</td><td>0.863</td><td>0.531</td></tr>
+<tr><td>AdaBoost</td><td>0.807</td><td>0.703</td><td>0.860</td><td>0.856</td><td>0.527</td></tr></table>
+<p><b>Final model: Fisher.</b> Among models within 0.005 of the best AUC it has the highest Precision@20% and is the simplest. The gaps are small, so this is a preference, not proof. Test predictions use it fitted on the training portion only, so the validated threshold still applies (38% predicted dropouts).</p>
+<figure><img src="../figures/phase5_model_scores.png" style="width:82%"><figcaption>Scores by true outcome. Every model leaves overlap.</figcaption></figure>
+<figure><img src="../figures/phase5_boundaries_2col.png" style="width:100%"><figcaption>Illustration only: models refitted on two columns to draw their boundaries.</figcaption></figure>
+<p>We expected the network's curve to capture what a line could not; it only matched Fisher. We also expected the perceptron or AdaBoost to be final.</p>
+
+<h3>Cost of waiting (final model)</h3>
+<p>The table in Phase 1 is also the final model's. "Already inactive" (enrolled in nothing or sat no evaluation) is a rough proxy for gone.</p>
+<table><tr><th>Clock</th><th>Dropouts among 160</th><th>Already inactive</th><th>Still active</th></tr>
+<tr><td>0</td><td>106</td><td>0</td><td>106</td></tr><tr><td>1</td><td>145</td><td>38</td><td>107</td></tr><tr><td>2</td><td>151</td><td>42</td><td>109</td></tr></table>
+<p>Waiting improves ranking but barely changes how many reachable dropouts are found. Clock 1 wastes far fewer meetings (15 against 54 at clock 0).</p>
+
+<h3>Fairness</h3>
+<table><tr><th>Group</th><th>Female</th><th>Male</th><th>Scholarship</th><th>No scholarship</th><th>Age &le; 23</th><th>Age &gt; 23</th></tr>
+<tr><td>Recall@20%</td><td>0.46</td><td>0.66</td><td>0.29</td><td>0.59</td><td>0.41</td><td>0.71</td></tr></table>
+<p>Groups with higher dropout rates take more of the shared 160 places. Removing gender changes little (female 0.48, male 0.62, overall precision 0.888), so the model is unchanged. We suggest the office also consult students below a set performance threshold so missed groups are not left out; we have not tested this. The scholarship group has only 28 dropouts.</p>
+
+<h2>6. Next year's students (bonus)</h2>
+<p>Each economy combination is treated as an intake year, held out in turn (train.csv only). Mean AUC 0.877 (seeded validation 0.875), worst 0.803. Mean Precision@20% 0.856 (validation 0.906), worst 0.765. We would tell the office to expect about 86%, not 91%. Limits: years are inferred, and some settings were chosen on students from these years.</p>
+
+<h2>7. Retrospective</h2>
+<p>Phase 1 set the result to beat and nothing later beat its Precision@20%. The curved SVM added 0.002 AUC. Phase 3 showed that semester-1 results carry most of the signal. Phase 4 matched the forest and showed who is hard: dropouts whose results look fine. Phase 5's perceptron could not improve on w and the network only matched Fisher. The limit appears to be the information available at clock 1.</p>
+</body></html>

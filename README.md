@@ -27,8 +27,8 @@ Sorted IDs `16002932_16004208_16006616` → **seed = 42648** (the reference exam
 | 1 Fisher LDA (from scratch) | `PHASE1`: preparation, clock column lists, Enrolled decision, `w_clock1`, threshold, cost-of-waiting table | done |
 | 2 SVM | `PHASE2`: kernel, C, γ, threshold, validation results to beat | done |
 | 3 Tree & Random Forest | `PHASE3`: small tree & advisor rules, RF OOB/val results, 25 column verdicts, `surviving_cols`, `prep_surviving`, `w_surviving` | done |
-| 4 AdaBoost (from scratch) | `PHASE4`: rounds, stumps, weight history, hardest students | done (Expectation/Outcome notes to write) |
-| 5 Perceptron & MLP | `PHASE5`: final model (Fisher, clock 1), `submission/sample_submission.csv` | done (Expectation/Outcome notes to write) |
+| 4 AdaBoost (from scratch) | `PHASE4`: rounds, stumps, weight history, hardest students | done (Outcome notes to write) |
+| 5 Perceptron & MLP | `PHASE5`: final model (Fisher, clock 1), `submission/sample_submission.csv` | done (Outcome notes to write) |
 
 ### Notes for Phases 3–5
 * Build features with `PHASE1["prep_clock1"].transform(df)` (already fitted on `train_df`). For a reduced column list, use `PHASE1["prep_class"](cols).fit(train_df)`.
